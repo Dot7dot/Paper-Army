@@ -8,7 +8,9 @@ const G = 160;              // 重力（格/秒²）
 const FALL_SAFE = 40;       // 掉超過這個高度會摔傷
 const ARROW = { v: 125, g: 60 };
 const BOMB = { v: 92, g: 110, r: 16, carve: 7.5 };
-const STATES = ['fall', 'walk', 'fight', 'blocked', 'climb', 'shield', 'idle', 'dead', 'wait'];
+const STATES = ['fall', 'walk', 'fight', 'blocked', 'climb', 'shield', 'idle', 'dead', 'wait', 'dig'];
+// 工兵挖地形：每次挖一個能讓最高的兵（重甲）通過的隧道
+const DIG = { cd: 0.55, tunnel: 16 };
 
 export function mulberry32(a) {
   return function () {
@@ -31,7 +33,7 @@ export class Battle {
     this.events = [];
     this.over = false;
     // 統計（單人關卡的任務用）：stats[隊伍].項目
-    const blank = () => ({ blocked: 0, thorn: 0, moss: 0, heal: 0, round: 0, shield: 0, guard: 0, wet: 0, bounce: 0, climb: 0, crater: 0, fizzle: 0, high: 0, fall: 0 });
+    const blank = () => ({ dig: 0, blocked: 0, thorn: 0, moss: 0, heal: 0, round: 0, shield: 0, guard: 0, wet: 0, bounce: 0, climb: 0, crater: 0, fizzle: 0, high: 0, fall: 0 });
     this.stats = [blank(), blank()];
     this.result = null;
     this.rng = mulberry32(seed);
@@ -46,7 +48,7 @@ export class Battle {
           cd: 0.3 + this.rng() * 0.6, state: 'fall', face: army.team === 0 ? 1 : -1,
           ground: false, drop: true, minY: -40, round: false, wet: false, moss: false,
           anim: this.rng() * 10, said: {}, thornAcc: 0, bounceCD: 0, aim: 0, scan: 0,
-          climbCD: 0, deadT: 0, hitT: 0,
+          climbCD: 0, digCD: 0, stuckX: 0, stuckT: 0, deadT: 0, hitT: 0,
         });
       }
     }
@@ -138,6 +140,7 @@ export class Battle {
     u.hitT = Math.max(0, u.hitT - dt);
     u.bounceCD -= dt;
     u.climbCD -= dt;
+    u.digCD -= dt;
     u.cd -= dt;
     u.aim -= dt;
     u.scan -= dt;
@@ -333,7 +336,26 @@ export class Battle {
     }
     if (u.state === 'shield') return;
     if (d.heal && nd < 34) { u.state = 'wait'; return; }
+    if (d.dig && this.digDown(u, dt, near)) return;
     this.walk(u, dt, foes);
+  }
+
+  // 工兵：敵人就在正下方、自己原地打轉太久 → 直接往下挖穿地面（用繩子垂降，不會摔傷）
+  digDown(u, dt, f) {
+    if (Math.abs(u.x - u.stuckX) > 3) { u.stuckX = u.x; u.stuckT = 0; return false; }
+    u.stuckT += dt;
+    if (u.stuckT < 1.5 || f.y - u.y < 12 || Math.abs(f.x - u.x) > 20) return false;
+    if (u.state === 'dig' && u.digCD > 0) return true;
+    const hole = [Math.round(u.x * 2) / 2, u.y + 2.5, 3.5];
+    if (!this.T.carve(...hole)) return false;
+    u.state = 'dig';
+    u.digCD = DIG.cd;
+    u.stuckT = 0;
+    u.drop = true;
+    this.stats[u.team].dig++;
+    this.emit({ k: 'dig', c: [hole], x: u.x, y: u.y, dir: u.face });
+    this.say(u, '往下挖!', '#8a5a20', 3);
+    return true;
   }
 
   meleeTarget(u, foes) {
@@ -376,6 +398,8 @@ export class Battle {
     const rate = g.wall ? Infinity : !g.drop && g.y < u.y ? this.slopeAhead(u, dir) : 0;
     if (g.wall || rate > maxRate + 0.02) {
       if (d.climb && u.climbCD <= 0 && !g.low) { u.state = 'climb'; this.say(u, '爬!', '#2a6', 3); return; }
+      // 工兵：被卡住就直接把前面的地形挖開
+      if (d.dig && this.dig(u, dir, foes)) return;
       u.state = 'blocked';
       if (!u.wasBlocked) { u.wasBlocked = true; this.stats[u.team].blocked++; }
       this.say(u, g.low ? '太矮了' : (rate === Infinity ? '是牆!' : '太陡了!'), '#666', 5);
@@ -388,6 +412,36 @@ export class Battle {
       u.x = nx; u.ground = false; u.minY = u.y; u.state = 'fall'; return;
     }
     u.x = nx; u.y = g.y; u.state = 'walk';
+  }
+
+  // 往 dir 方向挖一段隧道；敵人在比較高的地方就往斜上挖（挖出坡道）
+  // 回傳 false 表示挖不動（地圖邊緣、桌面），交給一般的「被擋住」處理
+  dig(u, dir, foes) {
+    const col = Math.floor(u.x) + dir;
+    if (col < 2 || col >= GW - 2) return false;
+    if (u.state === 'dig' && u.digCD > 0) return true; // 正在挖，等下一鏟
+    let target = null, td = 1e9;
+    for (const f of foes) {
+      const dx = (f.x - u.x) * dir;
+      if (dx > 0 && dx < td) { td = dx; target = f; }
+    }
+    const raise = target ? clamp((u.y - target.y) / 3, 0, 4) : 0;
+    const H = DIG.tunnel, R = H / 2;
+    // 大圓：身體高度的隧道；小圓：補平腳前的台階（都不會挖到腳下那一排）
+    const holes = [
+      [u.x + dir * 3, u.y - R - 0.5 - raise, R],
+      [u.x + dir * 2, u.y - 2.2 - raise, 2.4],
+    ].map(([x, y, r]) => [Math.round(x * 2) / 2, Math.round(y * 2) / 2, r]);
+    let changed = false;
+    for (const [x, y, r] of holes) if (this.T.carve(x, y, r)) changed = true;
+    if (!changed) return false;
+    u.state = 'dig';
+    u.digCD = DIG.cd;
+    u.swing = 0.2;
+    this.stats[u.team].dig++;
+    this.emit({ k: 'dig', c: holes, x: holes[0][0], y: u.y - 4, dir });
+    this.say(u, '挖!', '#8a5a20', 3);
+    return true;
   }
 
   /* ---------------- 投射物 ---------------- */

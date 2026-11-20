@@ -1,5 +1,5 @@
 // 畫面：紙張、地形、士兵、特效（全部用程式畫，不需要圖檔）
-import { GW, GH, F, FLOOR } from './terrain.js';
+import { GW, GH, F, FLOOR, SKY } from './terrain.js';
 import { UNITS } from './units.js';
 
 export const TEAM = [
@@ -10,16 +10,39 @@ const SC = 4; // 地形圖層：每格幾個像素
 
 /* ---------------- 紙張 ---------------- */
 
+// 整個戰場底圖：最上面是天空（畫不到的部分），下面是紙張
 export function drawPaper(ctx, w, h) {
+  const top = Math.round((SKY / GH) * h); // 紙張上緣
+  const sky = ctx.createLinearGradient(0, 0, 0, top);
+  sky.addColorStop(0, '#cfe3f4');
+  sky.addColorStop(1, '#e9f2f7');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, top);
+  // 幾朵小雲
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (const [cx, cy, r] of [[0.12, 0.45, 0.026], [0.47, 0.32, 0.02], [0.8, 0.5, 0.03]]) {
+    const X = cx * w, Y = cy * top, R = r * w;
+    ctx.beginPath();
+    ctx.ellipse(X, Y, R * 1.6, R * 0.55, 0, 0, 7);
+    ctx.ellipse(X - R * 0.5, Y - R * 0.3, R * 0.7, R * 0.5, 0, 0, 7);
+    ctx.ellipse(X + R * 0.5, Y - R * 0.25, R * 0.8, R * 0.55, 0, 0, 7);
+    ctx.fill();
+  }
   ctx.fillStyle = '#f6f1e4';
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, top, w, h - top);
   const step = w / 30;
   ctx.strokeStyle = 'rgba(90,130,190,0.13)';
   ctx.lineWidth = Math.max(1, w / 900);
   ctx.beginPath();
-  for (let x = step; x < w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-  for (let y = step; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  for (let x = step; x < w; x += step) { ctx.moveTo(x, top); ctx.lineTo(x, h); }
+  for (let y = top + step; y < h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
   ctx.stroke();
+  // 紙張上緣（往上就是天空）
+  ctx.strokeStyle = 'rgba(70,90,120,0.35)';
+  ctx.lineWidth = Math.max(1, w / 600);
+  ctx.setLineDash([w / 120, w / 160]);
+  ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(w, top); ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 /* ---------------- 地形圖層 ---------------- */
@@ -336,6 +359,25 @@ export function drawUnit(ctx, u, team, t) {
       }
       break;
     }
+    case 'digger': {
+      const digging = u.state === 'dig';
+      legs(-4, digging ? 0.5 : 1.4);
+      ctx.beginPath(); ctx.roundRect(-2.2, -8.6, 4.4, 4.9, 1.2); ctx.fill(); ctx.stroke();
+      circ(ctx, 0, -10.4, 2.2); eye(1, -10.6);
+      // 黃色工地帽 + 頭燈
+      ctx.fillStyle = hit ? '#fff' : '#f0b429';
+      ctx.beginPath(); ctx.arc(0, -11, 2.5, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      line(ctx, -2.8, -11, 3.3, -11);
+      ctx.fillStyle = '#fff3a0'; ctx.beginPath(); ctx.arc(2.3, -12.2, 0.65, 0, 7); ctx.fill();
+      // 十字鎬：挖的時候一直揮
+      const a = digging ? 0.9 + Math.sin((u.anim ?? t) * 16) * 0.8 : swing ? 0.6 : -0.6;
+      ctx.save(); ctx.translate(1.8, -6.2); ctx.rotate(a);
+      ctx.strokeStyle = '#6b4b2a'; ctx.lineWidth = 0.9; line(ctx, 0, 0, 0, -6.2);
+      ctx.strokeStyle = '#555'; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(-2.6, -4.8); ctx.quadraticCurveTo(0, -7.2, 2.6, -4.8); ctx.stroke();
+      ctx.restore();
+      break;
+    }
   }
   ctx.restore();
 }
@@ -396,6 +438,9 @@ export class Renderer {
             this.parts.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 25, life: 0.8, max: 0.8, r: 0.6 + Math.random() * 1.2, c: i % 3 ? 'rgba(110,90,70,A)' : 'rgba(255,150,40,A)', g: 90 });
           }
           this.shake = 0.3;
+          break;
+        case 'dig': // 工兵挖土：土塊往後噴
+          for (let i = 0; i < 7; i++) this.parts.push({ x: e.x - e.dir * 2 + (Math.random() - 0.5) * 4, y: e.y + (Math.random() - 0.5) * 6, vx: -e.dir * (8 + Math.random() * 22), vy: -12 - Math.random() * 18, life: 0.6, max: 0.6, r: 0.6 + Math.random() * 0.9, c: i % 2 ? 'rgba(120,95,70,A)' : 'rgba(165,140,110,A)', g: 70 });
           break;
         case 'fizzle':
           for (let i = 0; i < 6; i++) this.parts.push({ x: e.x, y: e.y, vx: (Math.random() - 0.5) * 10, vy: -10 - Math.random() * 10, life: 0.8, max: 0.8, r: 1 + Math.random(), c: 'rgba(230,240,250,A)', g: -5 });

@@ -5,7 +5,9 @@
 // 這樣紙張上的陰影、光線不均都不會被當成地形。
 
 export const GW = 300;        // 地形格子寬（A4 橫放比例 ≈ 1.414）
-export const GH = 212;        // 地形格子高
+export const PAPER_H = 212;   // 紙張的格子高（使用者畫的範圍）
+export const SKY = 26;        // 紙張上方額外的天空（畫不到，永遠是空氣），讓頂到紙張上緣的陸地上面還有空間
+export const GH = SKY + PAPER_H; // 戰場格子高（天空 + 紙張）
 export const FLOOR = 4;       // 最下面幾排是桌面（永遠是地面）
 const PROC_W = 900;           // 分析照片時的寬度
 const PROC_H = 636;
@@ -94,32 +96,36 @@ export function strokesFromImage(prep, threshold) {
   const t = 0.30 - level * 0.27, ramp = 0.10 + level * 0.06;
   const dark = t + ramp * (128 / 255) ** 2;
   const { w, h, diff } = prep;
-  const sx = w / GW, sy = h / GH;
-  const cnt = new Uint16Array(GW * GH);
+  const PH = PAPER_H;
+  const sx = w / GW, sy = h / PH;
+  const cnt = new Uint16Array(GW * PH);
   for (let y = 0; y < h; y++) {
-    const gy = Math.min(GH - 1, Math.floor(y / sy)) * GW;
+    const gy = Math.min(PH - 1, Math.floor(y / sy)) * GW;
     for (let x = 0; x < w; x++) {
       if (diff[y * w + x] >= dark) cnt[gy + Math.min(GW - 1, Math.floor(x / sx))]++;
     }
   }
   const need = Math.max(1, Math.round(sx * sy * 0.15));
+  const paper = new Uint8Array(GW * PH);
+  for (let i = 0; i < paper.length; i++) paper[i] = cnt[i] >= need ? 1 : 0;
+  removeSpecks(paper, PH, 4);
+  removeBorder(paper, PH);
+  // 紙張放在天空下面：最上面 SKY 排永遠是空的
   const out = new Uint8Array(GW * GH);
-  for (let i = 0; i < out.length; i++) out[i] = cnt[i] >= need ? 1 : 0;
-  removeSpecks(out, 4);
-  removeBorder(out);
+  out.set(paper, SKY * GW);
   return out;
 }
 
 // 拿掉貼著照片邊緣的線（紙張邊緣、桌子、陰影）：
 // 幾乎所有格子都在邊緣 6 格內的區塊，視為雜訊
-function removeBorder(m) {
+function removeBorder(m, h) {
   const B = 6;
-  const comps = components(m, GW, GH, 8);
+  const comps = components(m, GW, h, 8);
   for (const c of comps) {
     let edge = 0, touch = false;
     for (const i of c.cells) {
       const x = i % GW, y = (i / GW) | 0;
-      const d = Math.min(x, y, GW - 1 - x, GH - 1 - y);
+      const d = Math.min(x, y, GW - 1 - x, h - 1 - y);
       if (d < B) edge++;
       if (d < 2) touch = true;
     }
@@ -195,8 +201,8 @@ export function detectPaper(src) {
 }
 
 // 拿掉太小的雜點（紙張紋路、灰塵）
-function removeSpecks(m, minSize) {
-  const comps = components(m, GW, GH, 8);
+function removeSpecks(m, h, minSize) {
+  const comps = components(m, GW, h, 8);
   for (const c of comps) if (c.cells.length < minSize) for (const i of c.cells) m[i] = 0;
 }
 
@@ -302,8 +308,8 @@ export class Terrain {
       }
     }
     for (let y = H - FLOOR; y < H; y++) for (let x = 0; x < W; x++) line[y * W + x] = 0;
-    // 紙張最上緣常有陰影或紙邊，不算地形
-    for (let y = 0; y < 3; y++) for (let x = 0; x < W; x++) line[y * W + x] = 0;
+    // 天空（紙張上方）永遠是空的；紙張最上緣常有陰影或紙邊，也不算地形
+    for (let y = 0; y < SKY + 3; y++) for (let x = 0; x < W; x++) line[y * W + x] = 0;
 
     // 2. 從天空（最上面一排）灌空氣進去；灌不到的地方（被線圍住）變成實心
     //    所以線條碰到紙張下緣或左右邊 → 下方成為實心山丘；封閉圖形 → 內部填滿

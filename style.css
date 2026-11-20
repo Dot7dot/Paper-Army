@@ -162,7 +162,8 @@ b.t1, .t1 { color: var(--red); }
 .arena {
   position: relative;
   width: 100%;
-  aspect-ratio: 300 / 212;
+  /* 戰場 = 天空 26 格 + 紙張 212 格（見 terrain.js 的 GW / GH） */
+  aspect-ratio: 300 / 238;
   border: 2px solid var(--ink);
   border-radius: 6px;
   overflow: hidden;
@@ -170,7 +171,10 @@ b.t1, .t1 { color: var(--red); }
   box-shadow: 4px 4px 0 rgba(35, 34, 42, 0.18);
 }
 .arena canvas { width: 100%; height: 100%; touch-action: none; }
-.body .arena { width: min(100%, calc((100dvh - 210px) * 1.415)); margin: 0 auto; }
+.body .arena { width: min(100%, calc((100dvh - 210px) * 1.26)); margin: 0 auto; }
+/* 手指畫圖只畫紙張的部分（沒有天空） */
+.arena.paper-edge { aspect-ratio: 300 / 212; }
+.body .arena.paper-edge { width: min(100%, calc((100dvh - 210px) * 1.415)); }
 
 /* ---------- 關卡 ---------- */
 .level-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; padding-top: 6px; }
@@ -364,7 +368,7 @@ input[type="text"], input:not([type]), input[inputmode] {
 }
 .timer.low { background: #ffd2c8; }
 .battle-arena {
-  width: min(calc(100vw - 16px), calc((100dvh - 120px - var(--safe-t) - var(--safe-b)) * 1.415));
+  width: min(calc(100vw - 16px), calc((100dvh - 120px - var(--safe-t) - var(--safe-b)) * 1.26));
   flex: none;
 }
 .battle-bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; width: 100%; max-width: 1100px; padding: 8px 14px; }
@@ -434,7 +438,7 @@ input[type="text"], input:not([type]), input[inputmode] {
   .hud { padding: 4px 14px 2px; font-size: 14px; }
   .hud .side b { font-size: 18px; }
   .timer { font-size: 20px; }
-  .battle-arena { width: min(calc(100vw - 16px), calc((100dvh - 78px - var(--safe-t) - var(--safe-b)) * 1.415)); }
+  .battle-arena { width: min(calc(100vw - 16px), calc((100dvh - 78px - var(--safe-t) - var(--safe-b)) * 1.26)); }
   .battle-bar { padding: 4px 14px; }
   .home-top { padding-top: 8px; }
   /* 佈陣：左邊戰場、右邊兵種 */

@@ -1,4 +1,4 @@
-import { GW, GH, FLOOR, Terrain, prepareImage, strokesFromImage, overlay, encodeStrokes, decodeStrokes, detectPaper } from './terrain.js';
+import { GW, GH, FLOOR, SKY, PAPER_H, Terrain, prepareImage, strokesFromImage, overlay, encodeStrokes, decodeStrokes, detectPaper } from './terrain.js';
 import { UNITS, UNIT_TYPES, TERRAIN_HELP } from './units.js';
 import { Battle, DT, DURATION, unitsFromSnapshot, projFromSnapshot } from './sim.js';
 import { Renderer, TEAM, drawUnit, unitIcon, buildTerrainLayer } from './render.js';
@@ -129,10 +129,11 @@ function spotStart(stage){
 $('spotNext').addEventListener('click',()=>{spotIndex++;spotStep()});
 $('spotSkip').addEventListener('click',spotClose);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('soloSpotlight').hidden)spotClose()});
-function drawDropMarkers(ctx){
+// y0：箭頭的起點（完整戰場 = 0；只有紙張的手指畫布 = SKY，箭頭畫在紙張上緣）
+function drawDropMarkers(ctx,y0=0){
  if(S.mode!=='solo')return;
  const mark=(list,color,name)=>{
-  list.forEach((p,i)=>{const x=p.x*GW;ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.globalAlpha=.86;ctx.lineWidth=.85;ctx.setLineDash([2,2]);ctx.beginPath();ctx.moveTo(x,4);ctx.lineTo(x,GH-FLOOR-3);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(x-2.5,11);ctx.lineTo(x+2.5,11);ctx.lineTo(x,15);ctx.closePath();ctx.fill();ctx.font='bold 3.3px sans-serif';ctx.textAlign='center';ctx.fillText(name+(i+1),x,7);ctx.restore()});
+  list.forEach((p,i)=>{const x=p.x*GW;ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.globalAlpha=.86;ctx.lineWidth=.85;ctx.setLineDash([2,2]);ctx.beginPath();ctx.moveTo(x,y0+4);ctx.lineTo(x,GH-FLOOR-3);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(x-2.5,y0+11);ctx.lineTo(x+2.5,y0+11);ctx.lineTo(x,y0+15);ctx.closePath();ctx.fill();ctx.font='bold 3.3px sans-serif';ctx.textAlign='center';ctx.fillText(name+(i+1),x,y0+7);ctx.restore()});
  };
  mark(S.place[0],'#174bc1','我');mark(LEVELS[S.level].enemies,'#c32625','敵');
 }
@@ -599,7 +600,7 @@ function drawFinger() {
   for (let y = step; y < cv.height; y += step) { ctx.moveTo(0, y); ctx.lineTo(cv.width, y); }
   ctx.stroke();
   paintPaths(ctx, cv.width, cv.height);
-  ctx.save();ctx.setTransform(cv.width/GW,0,0,cv.height/GH,0,0);drawDropMarkers(ctx);ctx.restore();
+  ctx.save();ctx.setTransform(cv.width/GW,0,0,cv.height/PAPER_H,0,-SKY*cv.height/PAPER_H);drawDropMarkers(ctx,SKY);ctx.restore();
 }
 
 {
@@ -1086,7 +1087,10 @@ function onNet(m) {
       B.units = unitsFromSnapshot(m.s, B.units);
       B.proj = projFromSnapshot(m.s);
       B.time = m.s.t;
-      for (const e of m.e || []) if (e.k === 'crater') B.T.carve(e.x, e.y, e.r);
+      for (const e of m.e || []) {
+        if (e.k === 'crater') B.T.carve(e.x, e.y, e.r);
+        else if (e.k === 'dig') for (const [x, y, r] of e.c) B.T.carve(x, y, r);
+      }
       B.R.addEvents(m.e || []);
       break;
     case 'end':

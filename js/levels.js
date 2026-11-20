@@ -154,8 +154,9 @@ const RAW = [
   },
   {
     ch: 4, name: '城牆攻防', slots: 5,
+    teach: { unit: 'digger' },
     enemies: [{ type: 'shield', x: 0.58 }, { type: 'heavy', x: 0.66 }, { type: 'archer', x: 0.82 }, { type: 'archer', x: 0.88 }, { type: 'herb', x: 0.94 }],
-    hint: '敵人躲在後面射箭。壁虎爬牆、爆破兵炸牆、蘑菇彈過去，選一個你喜歡的方法。',
+    hint: '敵人躲在牆後面射箭。新來的工兵被牆擋住會直接把牆挖穿，後面的隊友也能跟著走過隧道。壁虎爬牆、爆破兵炸牆、蘑菇彈過去也都可以！',
     task: { s: 'fast', n: 45, text: '45 秒內獲勝' },
   },
   {

@@ -35,6 +35,10 @@ export const UNITS = {
     name: '爆破兵', hp: 70, atk: 24, cd: 2.6, range: 76, speed: 10, slope: 40, h: 13, lob: true,
     role: '遠程', tip: '炸地形', trait: '丟炸彈越過障礙，爆炸會把地形炸出坑；炸彈掉進水裡會熄火。',
   },
+  digger: {
+    name: '工兵', hp: 110, atk: 10, cd: 0.9, range: 8, speed: 12, slope: 40, h: 12, dig: true,
+    role: '工程', tip: '挖地形', trait: '被牆、陡坡或太低的洞擋住時，會直接把前面的地形挖開，挖出隊友也能走的隧道（桌面挖不動）。',
+  },
 };
 
 export const UNIT_TYPES = Object.keys(UNITS);
